@@ -1,0 +1,17 @@
+# Binaries and executables
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.dylib
+*.exe
+*.dll
+
+# Screenshots and temp files
+*.bmp
+/textures/*.bmp
+
+# texto o pdf
+*.tex
+*.pdf

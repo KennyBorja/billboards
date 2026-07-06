@@ -1,0 +1,243 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[spanish]{babel}
+\usepackage{graphicx}
+\usepackage{geometry}
+\usepackage{amsmath}
+\usepackage{amsfonts}
+\usepackage{amssymb}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{subcaption}
+
+\geometry{top=2.5cm, bottom=2.5cm, left=2.5cm, right=2.5cm}
+
+\definecolor{codegreen}{rgb}{0,0.6,0}
+\definecolor{codegray}{rgb}{0.5,0.5,0.5}
+\definecolor{codeblue}{rgb}{0.1,0.3,0.75}
+\definecolor{backcolour}{rgb}{0.96,0.96,0.98}
+
+\lstdefinestyle{mystyle}{
+    backgroundcolor=\color{backcolour},   
+    commentstyle=\color{codegreen},
+    keywordstyle=\color{codeblue}\bfseries,
+    numberstyle=\tiny\color{codegray},
+    stringstyle=\color{orange},
+    basicstyle=\ttfamily\footnotesize,
+    breakatwhitespace=false,         
+    breaklines=true,                   
+    captionpos=b,                    
+    keepspaces=true,                 
+    numbers=left,                    
+    numbersep=5pt,                  
+    showspaces=false,                
+    showstringspaces=false,
+    showtabs=false,                  
+    tabsize=4,
+    language=C++
+}
+\lstset{style=mystyle}
+
+\begin{document}
+
+% --- PORTADA ---
+\begin{titlepage}
+    \centering
+    
+    {\bfseries\Large UNIVERSIDAD NACIONAL DE SAN AGUSTÍN \par}
+    {\bfseries\Large ESCUELA PROFESIONAL DE CIENCIA DE LA COMPUTACIÓN \par}
+    
+    \vspace{1.5cm}
+    
+    % Nota: Reemplazar logo_unsa.png con la imagen correspondiente
+    % \includegraphics[width=0.4\textwidth]{logo_unsa.png} 
+    \rule{4cm}{4cm} % Marcador para el logotipo
+    
+    \vspace{1.5cm}
+    
+    {\bfseries\large CURSO: \par}
+    \vspace{0.3cm}
+    {\large Computación Gráfica \par}
+    
+    \vspace{1.5cm}
+    
+    {\huge\bfseries Simulación de Clima y Bosque Mediante Billboards \par}
+    
+    \vfill
+    
+    {\bfseries DOCENTE: \par}
+    \vspace{0.2cm}
+    {PERCY MALDONADO QUISPE \par}
+    
+    \vspace{1cm}
+    
+    {\bfseries ALUMNO: \par}
+    \vspace{0.2cm}
+    {Borja Valencia Kenny David \par}
+    
+    \vfill
+    
+    {\large 2026-A \par}
+    \vspace{0.3cm}
+    {\large AREQUIPA-PERÚ \par}
+    
+\end{titlepage}
+
+\newpage
+
+% --- DESARROLLO E IMPLEMENTACIÓN ---
+\section{Desarrollo e Implementación}
+Se desarrolló una simulación 3D interactiva en OpenGL clásico que integra un sistema de clima lluvioso con colisiones y un bosque en los laterales. Las texturas se cargaron dinámicamente desde archivos externos (JPG y PNG) utilizando la biblioteca de cabecera única \texttt{stb\_image.h}. 
+
+El terreno se dividió en tres secciones paralelas (césped lateral y camino de adoquines central), mientras que la lluvia y los árboles se implementaron empleando la técnica de \textbf{billboards cilíndricos} para asegurar que permanezcan perpendiculares a la cámara de manera consistente sin inclinarse verticalmente.
+
+\section{Explicación de Funciones y Código Importante}
+
+\subsection{Carga de Texturas Externas}
+La función \texttt{cargarTextura} lee las imágenes utilizando \texttt{stbi\_load}, configura el modo de repetición (\texttt{GL\_REPEAT}) y genera mipmaps automáticamente con la función utilitaria \texttt{gluBuild2DMipmaps}.
+\begin{lstlisting}
+void cargarTextura(const char* nombreArchivo, GLuint* texturaId) {
+    int ancho, alto, canales;
+    stbi_set_flip_vertically_on_load(true); // Evita textura invertida
+    unsigned char *datos = stbi_load(nombreArchivo, &ancho, &alto, &canales, 0);
+    if (datos) {
+        glGenTextures(1, texturaId);
+        glBindTexture(GL_TEXTURE_2D, *texturaId);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+        GLenum formato = (canales == 4) ? GL_RGBA : GL_RGB;
+        gluBuild2DMipmaps(GL_TEXTURE_2D, formato, ancho, alto, formato, GL_UNSIGNED_BYTE, datos);
+        stbi_image_free(datos);
+    }
+}
+\end{lstlisting}
+
+\subsection{Estructuración del Terreno}
+La función \texttt{dibujarSuelo} dibuja tres quads coplanares paralelos mapeados con coordenadas UV repetidas (\texttt{repetirX} y \texttt{repetirZ}) para evitar la pixelación de las imágenes en áreas extensas.
+\begin{lstlisting}
+void dibujarSuelo() {
+    glEnable(GL_TEXTURE_2D);
+    // 1. Dibujo de Cesped Izquierdo
+    glBindTexture(GL_TEXTURE_2D, texturaPasto);
+    glBegin(GL_QUADS);
+        glTexCoord2f(0.0f, 0.0f); glVertex3f(-40.0f, 0.0f, -40.0f);
+        glTexCoord2f(12.0f, 4.0f); glVertex3f(40.0f, 0.0f, -3.5f);
+    glEnd();
+    // 2. Dibujo del Camino Central de Adoquines
+    glBindTexture(GL_TEXTURE_2D, texturaLadrillo);
+    // ... Mismo procedimiento para el camino y pasto derecho
+}
+\end{lstlisting}
+
+\subsection{Renderizado de Bosque (Billboards Cilíndricos)}
+La función \texttt{dibujarBosque} extrae el vector lateral de la cámara de la matriz \texttt{MODELVIEW} (\texttt{derX, derY, derZ}), manteniendo el vector de altura estático en \texttt{(0,1,0)}. Se habilita \textbf{Alpha Testing} mediante \texttt{glAlphaFunc} para descartar el fondo transparente de los pinos y asegurar la oclusión correcta de la lluvia.
+\begin{lstlisting}
+void dibujarBosque() {
+    float m[16];
+    glGetFloatv(GL_MODELVIEW_MATRIX, m);
+    float derX = m[0], derY = m[4], derZ = m[8]; // Eje Right de la camara
+    float upX = 0.0f, upY = 1.0f, upZ = 0.0f;    // Eje Up fijo en el mundo
+
+    glEnable(GL_ALPHA_TEST);
+    glAlphaFunc(GL_GREATER, 0.1f); // Descarte de transparencia en PNG
+
+    for (const auto& t : bosque) {
+        glBindTexture(GL_TEXTURE_2D, t.tipo == 0 ? texturaArbol1 : texturaArbol2);
+        float hw = t.ancho * 0.5f, hh = t.alto * 0.5f;
+        float cy = t.y + hh; // Apoyado en el suelo
+        glBegin(GL_QUADS);
+            glTexCoord2f(0.0f, 0.0f); glVertex3f(t.x - derX*hw - upX*hh, cy - derY*hw - upY*hh, t.z - derZ*hw - upZ*hh);
+            glTexCoord2f(1.0f, 1.0f); glVertex3f(t.x + derX*hw + upX*hh, cy + derY*hw + upY*hh, t.z + derZ*hw + upZ*hh);
+            // ... Resto de los vertices correspondientes
+        glEnd();
+    }
+}
+\end{lstlisting}
+
+\subsection{Sistema de Partículas de Lluvia Cilíndrica}
+La función \texttt{dibujarLluvia} renderiza 1200 partículas simulando gotas largas que caen verticalmente. Las partículas no se inclinan al mirar verticalmente debido a que fijamos el eje vertical del billboard a \texttt{(0,1,0)}.
+\begin{lstlisting}
+void dibujarLluvia() {
+    float m[16];
+    glGetFloatv(GL_MODELVIEW_MATRIX, m);
+    float derX = m[0], derY = m[4], derZ = m[8];
+    float upX = 0.0f, upY = 1.0f, upZ = 0.0f; // Eje vertical fijo
+    
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glDepthMask(GL_FALSE); // Evita oclusion entre gotas semitransparentes
+    
+    glBegin(GL_QUADS);
+    for (const auto& d : gotasLluvia) {
+        if (d.tiempoSplash > 0.0f) continue;
+        // Dibujo de particula rectangular escalando ancho (hw) y largo (hh)
+    }
+    glEnd();
+}
+\end{lstlisting}
+
+\subsection{Animación y Colisión de Salpicaduras}
+Cuando una gota alcanza una altura inferior al suelo (\texttt{y < 0.0f}), la posición vertical de la partícula se bloquea y se inicia un temporizador de animación. La función \texttt{dibujarSalpicaduras} dibuja círculos expansivos (\texttt{GL_LINE_LOOP}) con un radio incremental y un canal de opacidad (\texttt{alpha}) descendente.
+\begin{lstlisting}
+void dibujarSalpicaduras() {
+    for (const auto& d : gotasLluvia) {
+        if (d.tiempoSplash <= 0.0f) continue;
+        float t = 1.0f - (d.tiempoSplash / 0.45f); // 0.0 -> 1.0
+        float r = 0.35f * t;                       // Radio creciente
+        float alpha = (d.tiempoSplash / 0.45f) * 0.8f; // Desvanecimiento
+        glColor4f(0.75f, 0.9f, 1.0f, alpha);
+        glBegin(GL_LINE_LOOP);
+        for (int i = 0; i < 16; i++) {
+            float angulo = i * 2.0f * (float)M_PI / 16;
+            // 0.01f en altura Y evita Z-fighting (parpadeo) con el suelo
+            glVertex3f(d.x + cosf(angulo)*r, 0.01f, d.z + sinf(angulo)*r);
+        }
+        glEnd();
+    }
+}
+\end{lstlisting}
+
+\newpage
+
+% --- RESULTADOS VISUALES ---
+\section{Resultados Visuales}
+
+\begin{figure}[H]
+    \centering
+    % [ESPACIO PARA IMAGEN 1: Captura de la escena desde el centro del sendero, mostrando el camino de adoquines, el cesped y los pinos en los laterales]
+    \rule{10cm}{6cm} 
+    \caption{Renderizado del terreno modular texturizado y la hilera de árboles.}
+    \label{fig:terreno}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    % [ESPACIO PARA IMAGEN 2: Captura mirando directamente hacia arriba para comprobar que los pinos y la lluvia se mantienen perfectamente verticales]
+    \rule{10cm}{6cm} 
+    \caption{Alineación de los billboards cilíndricos al rotar e inclinar la cámara verticalmente.}
+    \label{fig:billboard_cilindrico}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    % [ESPACIO PARA IMAGEN 3: Captura a nivel del suelo que muestre los splashes (anillos concentricos celestes) expandiendose y desvaneciendose al colisionar la lluvia]
+    \rule{10cm}{6cm} 
+    \caption{Simulación física y visual del impacto de gotas contra el suelo (salpicaduras).}
+    \label{fig:splashes}
+\end{figure}
+
+\section{Conclusión}
+La implementación de billboards cilíndricos en OpenGL clásico resulta sumamente útil para recrear entornos orgánicos interactivos (lluvia y bosques densos) sin la necesidad de modelar mallas 3D de alta carga computacional. El uso de Alpha Testing y el control sobre la matriz de profundidad resultan indispensables para manejar la transparencia de forma ordenada, logrando escenas altamente fluidas y visualmente ricas.
+
+\section{Referencias Bibliográficas}
+\begin{enumerate}
+    \item \textit{OpenGL-Tutorial: Billboards and Particles}. Recuperado de \url{https://www.opengl-tutorial.org/intermediate-tutorials/billboards-particles/billboards/}
+    \item Khronos Group. \textit{OpenGL Registry: Fixed-Function Pipeline Reference (glAlphaFunc, glDepthMask, glBlendFunc)}. Recuperado de \url{https://www.khronos.org/registry/OpenGL-Refpages/gl2.1/}
+    \item Barrett, S. \textit{stb\_image.h - Single-header image loading library}. Recuperado de \url{https://github.com/nothings/stb}
+\end{enumerate}
+
+\end{document}

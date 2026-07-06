@@ -5,8 +5,6 @@
 *.lib
 *.so
 *.dylib
-*.exe
-*.dll
 
 # Screenshots and temp files
 *.bmp
